@@ -1,0 +1,130 @@
+:root {
+  color: #f6f2df;
+  background:
+    radial-gradient(circle at top, #10b98120, #0000 32%),
+    radial-gradient(circle at bottom, #06b6d418, #0000 36%),
+    linear-gradient(#02060d 0%, #0b1520 52%, #091a0d 100%);
+  font-family: "IBM Plex Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+html, body, #app { width: 100%; min-height: 100%; margin: 0; }
+body { min-height: 100vh; overflow-x: hidden; }
+
+.shell {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 24px;
+}
+
+.stage {
+  display: grid;
+  place-items: center;
+  width: min(96vw, 1120px);
+  aspect-ratio: 16 / 9;
+  padding: clamp(10px, 1.4vw, 18px);
+  background: linear-gradient(#ffffff0a, #ffffff04), #03080fb3;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-radius: 28px;
+  box-shadow: 0 28px 80px #0006, inset 0 0 0 1px #10b98117;
+}
+
+.game-canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  image-rendering: crisp-edges;
+  border-radius: 20px;
+  box-shadow: 0 0 0 1px #10b98114, 0 18px 32px #00000059;
+}
+
+.fullscreen-canvas {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  position: fixed;
+  top: 0;
+  left: 0;
+}
+
+/* Menu */
+.menu-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 32px;
+  padding: 48px 24px;
+}
+
+.menu-title {
+  font-size: clamp(28px, 6vw, 48px);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  background: linear-gradient(135deg, #10b981, #06b6d4, #3b82f6);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.menu-subtitle {
+  font-size: 14px;
+  color: #6b7280;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  margin-top: -20px;
+}
+
+.menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 480px;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 20px;
+  background: #ffffff06;
+  border: 1px solid #ffffff0a;
+  border-radius: 12px;
+  text-decoration: none;
+  color: inherit;
+  transition: background 0.2s, border-color 0.2s;
+  cursor: pointer;
+}
+
+.menu-item:hover {
+  background: #10b98110;
+  border-color: #10b98130;
+}
+
+.menu-item-icon {
+  font-size: 20px;
+  width: 48px;
+  text-align: center;
+  opacity: 0.6;
+}
+
+.menu-item-label {
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.05em;
+}
+
+.menu-item-desc {
+  font-size: 11px;
+  color: #6b7280;
+  margin-left: auto;
+}
+
+.menu-footer {
+  font-size: 10px;
+  color: #4b5563;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  margin-top: 16px;
+}

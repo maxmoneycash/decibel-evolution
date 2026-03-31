@@ -1,0 +1,2 @@
+viz_start_offset=5271
+copy_start_offset=73064
