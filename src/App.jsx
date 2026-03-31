@@ -55,7 +55,7 @@ function ScrollSection({ children, height = '300vh' }) {
   }, []);
   return (
     <div ref={ref} style={{ height, position: 'relative' }}>
-      <div style={{ position: 'sticky', top: 0, height: '100vh', display: 'flex', flexDirection: 'column', justifyContent: 'center', overflowY: 'auto', overflowX: 'hidden', willChange: 'transform', transform: 'translateZ(0)', msOverflowStyle: 'none', scrollbarWidth: 'none' }}>
+      <div style={{ position: 'sticky', top: 0, height: '100vh', display: 'flex', flexDirection: 'column', justifyContent: 'center', overflow: 'hidden', willChange: 'transform', transform: 'translateZ(0)' }}>
         {typeof children === 'function' ? children(progress) : children}
       </div>
     </div>
@@ -106,10 +106,11 @@ const PhaseBar = memo(function PhaseBar({ labels, active, sub = 0 }) {
 function Diagram({ children, color = '#374151' }) {
   return (
     <pre style={{
-      fontFamily: MONO, fontSize: 'clamp(10px, 2.5vw, 14px)', lineHeight: 1.75, color,
-      whiteSpace: 'pre', margin: '8px 0', padding: '20px 24px',
-      overflowX: 'auto', overflowY: 'hidden',
+      fontFamily: MONO, fontSize: 'clamp(6.5px, 1.8vw, 14px)', lineHeight: 1.75, color,
+      whiteSpace: 'pre', margin: '8px 0', padding: 'clamp(8px, 2vw, 20px) clamp(8px, 2vw, 24px)',
+      overflowX: 'hidden', overflowY: 'hidden',
       background: '#fafafa', borderRadius: 12,
+      maxWidth: '100%',
     }}>{children}</pre>
   );
 }
@@ -710,7 +711,7 @@ function S({ num, tag, title, phases, texts, keywords, Viz, heights = '600vh', p
         return (
           <div style={{ maxWidth: 1060, margin: '0 auto', width: '100%' }}>
             <SectionHead num={num} label={tag} title={currentTitle} />
-            <div style={{ padding: '0 20px' }}><Viz phase={phase} sub={qSub} /></div>
+            <div style={{ padding: '0 clamp(8px, 3vw, 20px)' }}><Viz phase={phase} sub={qSub} /></div>
             <PhaseBar labels={phases} active={phase} sub={qSub} />
             <div style={{ padding: '14px 20px 0' }}><FireText text={texts[phase] || ''} revealed={revealed} keywords={keywords} /></div>
           </div>
@@ -746,7 +747,12 @@ export default function App() {
           <span style={{ fontSize: 24, animation: 'bounce 2s ease infinite' }}>↓</span>
           <span style={{ fontSize: 11, letterSpacing: '0.15em', textTransform: 'uppercase' }}>Scroll to begin</span>
         </div>
-        <style>{`@keyframes bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(8px)}}`}</style>
+        <style>{`@keyframes bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(8px)}}
+@media(max-width:640px){
+  pre{font-size:6.5px!important;padding:8px 10px!important;line-height:1.5!important}
+  p{font-size:14px!important;line-height:1.7!important}
+  h2{font-size:20px!important}
+}`}</style>
       </div>
       <S num="01" tag="Data Structure" title={['Why on-chain order books are hard','How Econia solved it: the AVL Queue','Where Econia hit its limits','How AIP-120 replaced it with BigOrderedMap']} phases={['The Problem','How It Works','The Limits','The Fix']} texts={T1} keywords={K1} Viz={Viz1} heights="800vh" phaseCount={4} />
       <S num="02" tag="Decibel" title={['Everything Econia did right, but better','The Aptos advantage: why no other chain could do this','What\'s coming: the roadmap that makes Decibel unstoppable']} phases={['The Evolution','The Platform','The Future']} texts={TDecibel} keywords={KDecibel} Viz={VizDecibel} heights="500vh" />
