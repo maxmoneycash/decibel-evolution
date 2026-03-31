@@ -11,7 +11,7 @@ const FireText = memo(function FireText({ text, revealed, keywords }) {
   const kwSet = useMemo(() => new Set(keywords.map(k => k.toLowerCase())), [keywords]);
   const kwColors = ['#ff6b35', '#ff4500', '#dc2626', '#ea580c', '#f59e0b'];
   return (
-    <p style={{ fontSize: 'clamp(16px, 4.2vw, 21px)', lineHeight: 2, fontFamily: SERIF, letterSpacing: '-0.01em', minHeight: 80 }}>
+    <p style={{ fontSize: 'clamp(13px, 4.2vw, 21px)', lineHeight: 'clamp(1.5, 4vw, 2)', fontFamily: SERIF, letterSpacing: '-0.01em', minHeight: 0 }}>
       {words.map((w, i) => {
         const clean = w.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
         const isKw = kwSet.has(clean);
@@ -55,7 +55,7 @@ function ScrollSection({ children, height = '300vh' }) {
   }, []);
   return (
     <div ref={ref} style={{ height, position: 'relative' }}>
-      <div style={{ position: 'sticky', top: 0, height: '100vh', display: 'flex', flexDirection: 'column', justifyContent: 'center', overflow: 'hidden', willChange: 'transform', transform: 'translateZ(0)' }}>
+      <div className="scroll-sticky" style={{ position: 'sticky', top: 0, height: '100vh', display: 'flex', flexDirection: 'column', justifyContent: 'center', overflow: 'hidden', willChange: 'transform', transform: 'translateZ(0)' }}>
         {typeof children === 'function' ? children(progress) : children}
       </div>
     </div>
@@ -749,9 +749,15 @@ export default function App() {
         </div>
         <style>{`@keyframes bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(8px)}}
 @media(max-width:640px){
+  .scroll-sticky{justify-content:flex-start!important;padding-top:16px!important}
   pre{font-size:6.5px!important;padding:8px 10px!important;line-height:1.5!important}
-  p{font-size:14px!important;line-height:1.7!important}
-  h2{font-size:20px!important}
+  p{font-size:13px!important;line-height:1.6!important;min-height:auto!important}
+  h2{font-size:18px!important}
+}
+@media(max-width:480px){
+  pre{font-size:5.5px!important;padding:6px 8px!important}
+  p{font-size:12px!important}
+  h2{font-size:16px!important}
 }`}</style>
       </div>
       <S num="01" tag="Data Structure" title={['Why on-chain order books are hard','How Econia solved it: the AVL Queue','Where Econia hit its limits','How AIP-120 replaced it with BigOrderedMap']} phases={['The Problem','How It Works','The Limits','The Fix']} texts={T1} keywords={K1} Viz={Viz1} heights="800vh" phaseCount={4} />
