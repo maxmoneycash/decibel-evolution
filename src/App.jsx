@@ -728,7 +728,7 @@ export default function App() {
       <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '60px 24px 40px', maxWidth: 1060, margin: '0 auto' }}>
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginBottom: 20 }}>
           <span style={{ background: 'linear-gradient(135deg, #ff6b35, #f59e0b)', color: '#fff', padding: '4px 12px', borderRadius: 4, fontSize: 10, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.15em' }}>Research</span>
-          <span style={{ fontSize: 11, color: '#9ca3af', fontWeight: 500 }}>Econia -> AIP-120 -> Decibel</span>
+          <span style={{ fontSize: 11, color: '#9ca3af', fontWeight: 500 }}>Econia → AIP-120 → Decibel</span>
         </div>
         <h1 style={{ fontFamily: SERIF, fontSize: 'clamp(32px, 8.5vw, 52px)', fontWeight: 600, lineHeight: 1.1, letterSpacing: '-0.03em', marginBottom: 20 }}>
           From Econia's AVL queue{' '}
