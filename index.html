@@ -18,9 +18,124 @@
     <meta name="twitter:title" content="From Econia's AVL Queue to a Framework-Level Trading Engine" />
     <meta name="twitter:description" content="How one of three crankless on-chain CLOBs became a framework primitive. 7 chapters of on-chain bytecode analysis." />
     <meta name="twitter:image" content="https://decibel-presentation.vercel.app/og-image.png" />
+    <!-- AI agent content discovery -->
+    <link rel="alternate" type="text/plain" href="/llms.txt" title="AI-readable content" />
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "TechArticle",
+      "headline": "From Econia's AVL Queue to a Framework-Level Trading Engine",
+      "description": "How one of three crankless on-chain CLOBs ever built became a framework primitive on Aptos. 7 chapters covering AVL queues, BigOrderedMap, async matching, and security research.",
+      "url": "https://decibel-presentation.vercel.app",
+      "datePublished": "2026-03-31",
+      "author": { "@type": "Organization", "name": "Decibel Research" },
+      "about": [
+        { "@type": "Thing", "name": "Econia AVL Queue", "description": "Hybrid AVL tree + doubly linked list data structure for on-chain order books. 11,295 bytes, 9,064 lines, bit-packed u128 nodes. One of 3 crankless CLOBs. 16,383 order cap per side." },
+        { "@type": "Thing", "name": "AIP-120 BigOrderedMap", "description": "Aptos framework B+ tree replacing AVL queue. 13,144 bytes (-57%), unlimited capacity, zero custom code. inner_degree=64, leaf_degree=32." },
+        { "@type": "Thing", "name": "Decibel Exchange", "description": "First and only exchange on AIP-120. 78 modules, 362,728 bytes, 162 entry functions, 15 perp markets, $39.5M TVL, $986M volume, 6.1M tx/day, 45.2% of all Aptos gas. Contract: 0x50ead22afd6ffd9769e3b3d6e0e64a2a350d68e8b102c4e72e33d0b8cfdfdb06" },
+        { "@type": "Thing", "name": "ADL Direction Bug", "description": "OtterSec finding OS-DLQ-ADV-00 marked RESOLVED in Feb 2026 audit. Bytecode analysis Mar 30 2026 confirms backstop_liquidator_profit_tracker.mv is byte-for-byte identical to v10. Fix was never applied. Vault safety valve operates in reverse." },
+        { "@type": "Thing", "name": "Security Research", "description": "12 independent findings: 2 critical (permissionless crank sandwich, 2% slippage vault orders), 3 high (ADL regression, vault-backstop coupling, deposit-redeem asymmetry), 7 medium." }
+      ],
+      "hasPart": [
+        { "@type": "WebPageElement", "name": "Section 01 — Data Structure", "description": "AVL queue design, BigOrderedMap replacement, Econia limits" },
+        { "@type": "WebPageElement", "name": "Section 02 — Decibel Spotlight", "description": "Decibel stats, Aptos advantages, roadmap" },
+        { "@type": "WebPageElement", "name": "Section 03 — Matching Engine", "description": "Econia atomic matching, AIP-120 async crank, 9 callbacks" },
+        { "@type": "WebPageElement", "name": "Section 04 — Code Evolution", "description": "Testnet two-contract, absorption Jan 2026, re-modularization, mainnet launch" },
+        { "@type": "WebPageElement", "name": "Section 05 — New Primitives", "description": "Bulk orders, TWAP, dead man switch, pre-cancellation" },
+        { "@type": "WebPageElement", "name": "Section 06 — Gas Economics", "description": "45.2% Aptos gas share, AIP-141 10x cost impact" },
+        { "@type": "WebPageElement", "name": "Section 07 — Security Research", "description": "OtterSec 91 findings, 12 independent findings, ADL regression" }
+      ]
+    }
+    </script>
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
+    <!-- Static content for AI crawlers and non-JS environments.
+         Full structured content also available at /llms.txt -->
+    <noscript>
+      <style>
+        body { font-family: Georgia, serif; max-width: 860px; margin: 0 auto; padding: 40px 24px; color: #111; line-height: 1.8; }
+        h1 { font-size: 2em; margin-bottom: 0.5em; }
+        h2 { font-size: 1.4em; margin-top: 2em; border-bottom: 1px solid #eee; padding-bottom: 6px; }
+        h3 { font-size: 1.1em; color: #444; margin-top: 1.5em; }
+        pre { background: #f5f5f5; padding: 16px; border-radius: 8px; overflow-x: auto; font-size: 12px; line-height: 1.6; }
+        p { margin: 1em 0; }
+        .meta { font-size: 0.85em; color: #888; margin-bottom: 2em; }
+        .note { background: #fffbea; border-left: 3px solid #f59e0b; padding: 10px 16px; margin: 16px 0; font-size: 0.9em; }
+      </style>
+      <h1>From Econia's AVL Queue to a Framework-Level Trading Engine</h1>
+      <p class="meta">Decibel Evolution &mdash; Research Presentation &mdash; 2026-03-31 &mdash; <a href="/llms.txt">Full text for AI agents (llms.txt)</a></p>
+      <p class="note">This is a JavaScript-powered interactive presentation. Enable JavaScript for the full experience. All content is also available at <a href="/llms.txt">/llms.txt</a>.</p>
+
+      <h2>Section 01 &mdash; Data Structure: Econia&rsquo;s AVL Queue</h2>
+      <h3>Why on-chain order books are hard</h3>
+      <pre>THE PROBLEM: an on-chain order book needs two things at once
+  1. SORTED ACCESS — find the best bid/ask instantly
+  2. TIME PRIORITY — at the same price, first order gets filled first
+  Standard BSTs can't handle duplicate prices efficiently.
+  Econia's answer: a HYBRID — AVL tree + doubly linked list</pre>
+      <p>Building a fully on-chain order book is one of the hardest problems in crypto. You need sorted access to find the best price instantly, and you need FIFO ordering so that at any given price level, the first order placed is the first one filled. Econia invented the AVL queue to solve both problems. It became one of only three exchanges to ever achieve fully atomic, crankless on-chain matching, alongside Phoenix and Manifest on Solana.</p>
+
+      <h3>How Econia solved it: the AVL Queue</h3>
+      <pre>THE AVL QUEUE — AVL tree for prices, linked list for time priority
+  BID SIDE: 100 (best bid) &rarr; 98/102 &rarr; 95/99/101/103
+  Each price node holds a doubly-linked FIFO queue.
+  HOW MATCHING WORKS:
+    1. Best price = root of AVL tree — O(1)
+    2. Best order = head of linked list — O(1)
+    3. Match &amp; dequeue — O(1)
+    4. If list empties &rarr; remove node, rebalance — O(log n)
+  ALL IN ONE TRANSACTION. No crank. No second step. Atomic.
+  One of only 3 crankless on-chain CLOBs ever (+ Phoenix, Manifest)</pre>
+      <p>The AVL queue bit-packs every tree node into a single u128 value. On Aptos, 15 function calls cost the same gas as one storage read, so Econia hand-inlined every bit operation. Result: 11,295 bytes, 9,064 lines in avl_queue.move.</p>
+
+      <h3>Where Econia hit its limits</h3>
+      <p>14-bit node IDs cap capacity at 16,383 orders per side. Spot only &mdash; no perps, margin, or leverage. Gas scales linearly with fill count. Atomic model cannot handle liquidation cascades or funding rates.</p>
+
+      <h3>How AIP-120 replaced it with BigOrderedMap</h3>
+      <pre>AIP-120: BigOrderedMap — 0 bytes custom code
+  BigOrderedMap&lt;PriceAscTime, OrderData&gt;   // asks
+  BigOrderedMap&lt;PriceDescTime, OrderData&gt;  // bids
+  inner_degree=64, leaf_degree=32
+  ✓ UNLIMITED capacity  ✓ Block-STM parallel  ✓ Framework-maintained
+  Econia:  30,858B  AIP-120: 13,144B  (-57%)</pre>
+
+      <h2>Section 02 &mdash; Decibel Spotlight</h2>
+      <p>Decibel is the first and only exchange built on AIP-120. 78 modules, 362,728 bytes, 162 entry functions, 15 markets, $39.5M TVL, $986M volume, 6.1M tx/day, 45.2% of all Aptos gas. Contract: 0x50ead22afd6ffd9769e3b3d6e0e64a2a350d68e8b102c4e72e33d0b8cfdfdb06. Launched February 25, 2026. Upgrade #11 adds isolated margin.</p>
+      <p>Aptos advantages: Block-STM parallel execution (BTC/USD never blocks ETH/USD), Move linear types (no reentrancy, no double-spend by construction), framework-level orderbook (part of the VM, not a smart contract).</p>
+      <p>Roadmap: Block-STM v2, Zaptos sub-100ms latency, Confidential Assets AIP-143 (Twisted ElGamal + Bulletproofs), Archon fair ordering (MEV protection), encrypted mempools, orderless transactions.</p>
+
+      <h2>Section 03 &mdash; Matching Engine</h2>
+      <p>Econia was fully atomic: submit &rarr; match &rarr; settle &rarr; done, in one transaction. swap_coins composable. No MEV from delayed matching.</p>
+      <p>AIP-120 introduced a permissionless crank. Pending queue: BigOrderedMap keyed by (time, priority, tie_breaker). P0: Liquidation/MarginCall/CheckADL. P2: TakerOrder/TwapSlice/ContinuedOrder. Anyone can call process_perp_market_pending_requests(market, work_units). Multiple calls drain the full queue.</p>
+      <p>9 clearinghouse callbacks: settle_trade, validate_order, validate_bulk, place_maker, cleanup, decrease_size, place_bulk, cleanup_bulk, get_metadata. Self-trade cancels MAKER. Orders execute at MAKER price. Permissionless crank enables sandwich attacks.</p>
+
+      <h2>Section 04 &mdash; Code Evolution</h2>
+      <p><strong>Testnet v1:</strong> Two contracts. 0x1b3f (AIP-120 orderbook, 27 modules, 116KB) + 0x9f83 (Decibel perps, 51 modules, 159KB). 18 modules hard-coded refs. Cross-contract call on every order.</p>
+      <p><strong>Jan 21, 2026 &mdash; Absorption:</strong> 0xd0b2 unified, 57 modules, zero external refs. async_matching_engine +4,045B, perp_engine +2,710B, perp_positions +4,340B.</p>
+      <p><strong>Feb 2026 &mdash; Re-modularized:</strong> 77 modules, 12 orderbook modules under Decibel's address. 9 callbacks preserved.</p>
+      <p><strong>Mainnet:</strong> 78 modules, 362,728B, 162 entry functions, 15 markets. Orderbook: byte-for-byte stable across 11 upgrades. Source: aptos-labs/etna (private).</p>
+
+      <h2>Section 05 &mdash; New Primitives</h2>
+      <p><strong>Bulk orders:</strong> Atomic two-sided quote in one TX. Econia: 9 TXs &times; 22 gas = 198 gas. AIP-120: 1 TX &times; 26 gas = 26 gas. 1.5M bulk orders/day = 27.5% of all Decibel activity.</p>
+      <p><strong>TWAP:</strong> Native time-sliced execution. Specify start, frequency, end. Each slice is a pending request in the async queue. Not a wrapper contract.</p>
+      <p><strong>Dead man&rsquo;s switch:</strong> keep_alive(market_id, timeout). On expiry, all orders invalidated. cleanup_expired_orders is PERMISSIONLESS. Anyone can cancel 100 stale orders. Griefing surface: brief lapse &rarr; entire book wiped.</p>
+      <p><strong>Pre-cancellation:</strong> Cancel by client_id before order arrives. Eliminates 500ms cancel race condition. Stored in separate Table &mdash; no Block-STM conflicts.</p>
+
+      <h2>Section 06 &mdash; Gas Economics</h2>
+      <p>Decibel: 45.2% of all Aptos gas. 6.1M tx/day, 333M gas units, 333 APT (~$3,370/day). Oracle 74.4% of gas, Trading 22.3%, Cranks 3.1%, Vault 0.2%.</p>
+      <p>Per-op: bulk order 26 gas, limit order 22&ndash;116 gas, crank 14 gas, withdrawal 7 gas.</p>
+      <p>AIP-141: gas price 100 &rarr; 1,000 octas (10x). Daily cost $3,370 &rarr; $33,700. Annual $12.3M. Oracle alone: $9.15M/year. Must batch or move to native code.</p>
+
+      <h2>Section 07 &mdash; Security Research</h2>
+      <p><strong>OtterSec (4 audits, 91 findings):</strong> Orderbook 20, Perps 47, Liq+Vaults 17, Predeposit 7. 0 critical, 3 high, 27 medium. All resolved. Auditors: Bartlomiej Wierzbinski, Dimitri Shishniashvili.</p>
+      <p><strong>Independent research (12 findings):</strong> 2 critical: permissionless crank sandwich, 2% slippage vault orders. 3 high: vault-backstop coupling, deposit-redeem asymmetry, ADL direction inversion. 7 medium including 3 new v11 isolated margin findings.</p>
+      <p><strong>ADL regression:</strong> OtterSec OS-DLQ-ADV-00 &ldquo;Incorrect Loss Attribution in ADL&rdquo; &mdash; HIGH, marked RESOLVED Feb 2026. Our v11 bytecode analysis Mar 30, 2026: backstop_liquidator_profit_tracker.mv BYTE-FOR-BYTE IDENTICAL to v10. liquidation.mv:566 passes user is_long (WRONG) instead of !is_long (backstop direction). Fix was never applied. Vault safety valve operates IN REVERSE.</p>
+
+      <h2>Conclusion</h2>
+      <p>Econia proved the concept. AIP-120 made it infrastructure. A custom AVL queue became a framework B+ tree. Atomic matching became async with 9 callbacks. 16,383 orders became unlimited. 8 modules became 78. And the orderbook is now part of Aptos itself.</p>
+      <p><a href="/llms.txt">Download full text (llms.txt) &mdash; structured for AI agents</a></p>
+    </noscript>
   </body>
 </html>
