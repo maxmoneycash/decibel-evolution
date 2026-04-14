@@ -9,22 +9,22 @@ const SERIF = "'Playfair Display', Georgia, serif";
 // ═══ THEME ═══
 const THEMES = {
   light: {
-    bg: '#fff', diagramBg: '#fafafa', text: '#111', textBody: '#1a1a2e',
-    textMuted: '#6b7280', textDim: '#9ca3af', textUnrevealed: '#ddd',
-    kwColor: '#111', sectionNum: '#cbd5e1', phaseDone: '#999',
-    phaseBar: '#d1d5db', phaseLit: '#111', phaseUnlit: '#ccc',
-    tagBg: '#f8f8f8', tagText: '#666', tagNewBg: '#fef3c7', tagNewText: '#d97706',
+    bg: '#ffffff', diagramBg: '#f9f9f9', text: '#1a1a1a', textBody: '#1a1a1a',
+    textMuted: '#6b7280', textDim: '#9ca3af', textUnrevealed: '#e5e7eb',
+    kwColor: '#1a1a1a', sectionNum: '#d1d5db', phaseDone: '#9ca3af',
+    phaseBar: '#e5e7eb', phaseLit: '#1a1a1a', phaseUnlit: '#d1d5db',
+    tagBg: '#f9f9f9', tagText: '#6b7280', tagNewBg: '#fef3c7', tagNewText: '#d97706',
     scrollArrow: '#d1d5db', gray1: '#374151', gray2: '#6b7280',
-    curBg: 'rgba(255,107,53,0.13)',
+    curBg: 'rgba(255,98,67,0.12)',
   },
   dark: {
-    bg: '#0a0a0a', diagramBg: '#141414', text: '#e8e8e8', textBody: '#c0c0cc',
-    textMuted: '#888', textDim: '#666', textUnrevealed: '#2a2a2a',
-    kwColor: '#f0f0f0', sectionNum: '#333', phaseDone: '#666',
-    phaseBar: '#444', phaseLit: '#e8e8e8', phaseUnlit: '#3a3a3a',
-    tagBg: '#1a1a1a', tagText: '#888', tagNewBg: '#2a2000', tagNewText: '#f59e0b',
-    scrollArrow: '#444', gray1: '#b0b8c4', gray2: '#9ca3af',
-    curBg: 'rgba(255,107,53,0.2)',
+    bg: '#1a1a1a', diagramBg: '#222222', text: '#f0f0f0', textBody: '#d4d4d4',
+    textMuted: '#9ca3af', textDim: '#6b7280', textUnrevealed: '#333333',
+    kwColor: '#ffffff', sectionNum: '#444444', phaseDone: '#6b7280',
+    phaseBar: '#444444', phaseLit: '#f0f0f0', phaseUnlit: '#444444',
+    tagBg: '#222222', tagText: '#9ca3af', tagNewBg: '#2a2000', tagNewText: '#f59e0b',
+    scrollArrow: '#444444', gray1: '#d4d4d4', gray2: '#9ca3af',
+    curBg: 'rgba(255,98,67,0.2)',
   },
 };
 const ThemeContext = createContext(THEMES.light);
@@ -1018,13 +1018,14 @@ export default function App() {
         aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
         style={{
           position: 'fixed', top: 16, right: 16, zIndex: 9999,
-          width: 36, height: 36, borderRadius: '50%', border: 'none', cursor: 'pointer',
-          background: dark ? '#222' : '#f0f0f0',
-          color: dark ? '#f59e0b' : '#374151',
+          width: 36, height: 36, borderRadius: '50%', cursor: 'pointer',
+          border: `1px solid ${dark ? '#333333' : '#e5e7eb'}`,
+          background: dark ? '#222222' : '#f9f9f9',
+          color: dark ? '#f0f0f0' : '#1a1a1a',
           fontSize: 18, lineHeight: 1,
           display: 'flex', alignItems: 'center', justifyContent: 'center',
-          boxShadow: dark ? '0 0 12px rgba(245,158,11,0.15)' : '0 1px 4px rgba(0,0,0,0.1)',
-          transition: 'background 0.3s, color 0.3s, box-shadow 0.3s',
+          boxShadow: dark ? 'inset 0 1px 0 0 rgba(255,255,255,0.02), 0 0 0 rgba(0,0,0,0.25)' : '0 1px 4px rgba(0,0,0,0.06)',
+          transition: 'background 0.3s, color 0.3s, border-color 0.3s',
         }}
       >{dark ? '\u2600' : '\u263E'}</button>
       <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '60px 24px 40px', maxWidth: 1400, margin: '0 auto' }}>
