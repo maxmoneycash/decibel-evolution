@@ -1,12 +1,38 @@
-import { useState, useEffect, useRef, useMemo, memo } from "react";
+import { useState, useEffect, useRef, useMemo, memo, createContext, useContext } from "react";
+import { motion } from "motion/react";
 
 import { CHARTS } from "./charts.js";
 import PretextLabel from "./PretextLabel.jsx";
 const MONO = "SFMono-Regular, Menlo, Monaco, Consolas, monospace";
 const SERIF = "'Playfair Display', Georgia, serif";
 
+// ═══ THEME ═══
+const THEMES = {
+  light: {
+    bg: '#fff', diagramBg: '#fafafa', text: '#111', textBody: '#1a1a2e',
+    textMuted: '#6b7280', textDim: '#9ca3af', textUnrevealed: '#ddd',
+    kwColor: '#111', sectionNum: '#cbd5e1', phaseDone: '#999',
+    phaseBar: '#d1d5db', phaseLit: '#111', phaseUnlit: '#ccc',
+    tagBg: '#f8f8f8', tagText: '#666', tagNewBg: '#fef3c7', tagNewText: '#d97706',
+    scrollArrow: '#d1d5db', gray1: '#374151', gray2: '#6b7280',
+    curBg: 'rgba(255,107,53,0.13)',
+  },
+  dark: {
+    bg: '#0a0a0a', diagramBg: '#141414', text: '#e8e8e8', textBody: '#c0c0cc',
+    textMuted: '#888', textDim: '#666', textUnrevealed: '#2a2a2a',
+    kwColor: '#f0f0f0', sectionNum: '#333', phaseDone: '#666',
+    phaseBar: '#444', phaseLit: '#e8e8e8', phaseUnlit: '#3a3a3a',
+    tagBg: '#1a1a1a', tagText: '#888', tagNewBg: '#2a2000', tagNewText: '#f59e0b',
+    scrollArrow: '#444', gray1: '#b0b8c4', gray2: '#9ca3af',
+    curBg: 'rgba(255,107,53,0.2)',
+  },
+};
+const ThemeContext = createContext(THEMES.light);
+function useTheme() { return useContext(ThemeContext); }
+
 // ═══ FIRE TEXT ═══
 const FireText = memo(function FireText({ text, revealed, keywords }) {
+  const th = useTheme();
   const words = useMemo(() => text.split(/\s+/), [text]);
   const kwSet = useMemo(() => new Set(keywords.map(k => k.toLowerCase())), [keywords]);
   const kwColors = ['#ff6b35', '#ff4500', '#dc2626', '#ea580c', '#f59e0b'];
@@ -20,15 +46,14 @@ const FireText = memo(function FireText({ text, revealed, keywords }) {
         const c = isKw ? kwColors[i % kwColors.length] : null;
         return (<span key={i} style={{
           opacity: vis ? 1 : 0.06,
-          color: !vis ? '#ddd' : isKw ? '#111' : '#1a1a2e',
+          color: !vis ? th.textUnrevealed : isKw ? th.kwColor : th.textBody,
           fontWeight: isKw && vis ? 900 : cur ? 600 : 400,
-          fontStyle: 'normal',
           textDecoration: isKw && vis ? 'underline' : 'none',
           textDecorationColor: isKw && vis ? c : 'transparent',
           textDecorationThickness: isKw && vis ? '2.5px' : '0',
           textUnderlineOffset: '3px',
           textShadow: cur ? '0 0 25px rgba(255,107,53,0.35), 0 0 50px rgba(255,69,0,0.15)' : fresh ? '0 0 12px rgba(251,191,36,0.2)' : 'none',
-          background: cur ? 'linear-gradient(180deg, transparent 55%, rgba(255,107,53,0.13) 55%)' : 'none',
+          background: cur ? `linear-gradient(180deg, transparent 55%, ${th.curBg} 55%)` : 'none',
           padding: cur || (isKw && vis) ? '0 2px' : 0, borderRadius: 2,
           transition: 'opacity 0.15s, color 0.15s, font-weight 0.1s',
         }}>{w} </span>);
@@ -38,24 +63,50 @@ const FireText = memo(function FireText({ text, revealed, keywords }) {
 });
 
 // ═══ SCROLL SECTION ═══
-function ScrollSection({ children, height = '300vh' }) {
+function ScrollSection({ children, height = '300vh', phaseCount }) {
   const ref = useRef(null); const [progress, setProgress] = useState(0);
   const rafRef = useRef(null); const lastP = useRef(-1);
+  const snapTimer = useRef(null); const isSnapping = useRef(false);
   useEffect(() => {
     const el = ref.current; if (!el) return;
-    const update = () => {
+    const getP = () => {
       const rect = el.getBoundingClientRect(); const h = el.offsetHeight - window.innerHeight;
-      const p = Math.max(0, Math.min(1, -rect.top / Math.max(1, h)));
-      const q = Math.round(p * 500) / 500;
+      return Math.max(0, Math.min(1, -rect.top / Math.max(1, h)));
+    };
+    const update = () => {
+      const p = getP(); const q = Math.round(p * 500) / 500;
       if (q !== lastP.current) { lastP.current = q; setProgress(q); } rafRef.current = null;
     };
-    const onScroll = () => { if (!rafRef.current) rafRef.current = requestAnimationFrame(update); };
+    const doSnap = () => {
+      if (isSnapping.current || !phaseCount || phaseCount <= 1) return;
+      const p = getP();
+      if (p <= 0.01 || p >= 0.99) return;
+      // only fire near a phase boundary — ignore middle-of-phase scroll stops
+      const phasePos = (p * phaseCount) % 1;
+      if (phasePos > 0.25 && phasePos < 0.75) return;
+      const h = el.offsetHeight - window.innerHeight;
+      const nearest = Math.round(p * phaseCount) / phaseCount;
+      if (nearest <= 0 || nearest >= 1) return; // never snap to section edges
+      if (nearest <= p) return;                  // never snap backward
+      const targetScroll = el.offsetTop + nearest * h;
+      if (Math.abs(window.scrollY - targetScroll) > 20) {
+        isSnapping.current = true;
+        window.scrollTo({ top: targetScroll, behavior: 'smooth' });
+        setTimeout(() => { isSnapping.current = false; }, 800);
+      }
+    };
+    const onScroll = () => {
+      if (!rafRef.current) rafRef.current = requestAnimationFrame(update);
+      if (!isSnapping.current) {
+        clearTimeout(snapTimer.current); snapTimer.current = setTimeout(doSnap, 300);
+      }
+    };
     window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
-    return () => { window.removeEventListener('scroll', onScroll); if (rafRef.current) cancelAnimationFrame(rafRef.current); };
-  }, []);
+    return () => { window.removeEventListener('scroll', onScroll); if (rafRef.current) cancelAnimationFrame(rafRef.current); clearTimeout(snapTimer.current); };
+  }, [phaseCount]);
   return (
     <div ref={ref} style={{ height, position: 'relative' }}>
-      <div className="scroll-sticky" style={{ position: 'sticky', top: 0, height: '100vh', display: 'flex', flexDirection: 'column', justifyContent: 'center', overflow: 'hidden', willChange: 'transform', transform: 'translateZ(0)' }}>
+      <div className="scroll-sticky" style={{ position: 'sticky', top: 0, height: '100vh', display: 'flex', flexDirection: 'column', justifyContent: 'center', overflow: 'hidden', willChange: 'transform', transform: 'translateZ(0)', opacity: progress >= 1 ? 0 : 1, pointerEvents: progress >= 1 ? 'none' : 'auto' }}>
         {typeof children === 'function' ? children(progress) : children}
       </div>
     </div>
@@ -63,18 +114,20 @@ function ScrollSection({ children, height = '300vh' }) {
 }
 
 function SectionHead({ num, label, title }) {
+  const th = useTheme();
   return (
     <div style={{ marginBottom: 10, padding: '0 20px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 4 }}>
-        <span style={{ fontFamily: MONO, fontSize: 32, fontWeight: 900, color: '#cbd5e1', lineHeight: 1, letterSpacing: '-0.05em' }}>{num}</span>
+        <span style={{ fontFamily: MONO, fontSize: 32, fontWeight: 900, color: th.sectionNum, lineHeight: 1, letterSpacing: '-0.05em' }}>{num}</span>
         <span style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.25em', color: '#ff6b35', fontWeight: 700 }}>{label}</span>
       </div>
-      <h2 style={{ fontFamily: SERIF, fontSize: 'clamp(22px, 5.5vw, 32px)', fontWeight: 600, lineHeight: 1.15, color: '#111' }}>{title}</h2>
+      <h2 style={{ fontFamily: SERIF, fontSize: 'clamp(22px, 5.5vw, 32px)', fontWeight: 600, lineHeight: 1.15, color: th.text }}>{title}</h2>
     </div>
   );
 }
 
 const PhaseBar = memo(function PhaseBar({ labels, active, sub = 0 }) {
+  const th = useTheme();
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 'clamp(12px, 4vw, 28px)', padding: '14px 20px 6px' }}>
       {labels.map((label, i) => {
@@ -88,13 +141,13 @@ const PhaseBar = memo(function PhaseBar({ labels, active, sub = 0 }) {
               const lit = charFill > 0.01;
               return (<span key={ci} style={{
                 display: 'inline-block', fontSize: current ? 11 : 10, fontWeight: current && lit ? 700 : done ? 500 : 400,
-                fontFamily: SERIF, textTransform: 'uppercase', color: done ? '#999' : lit ? '#111' : '#ccc',
+                fontFamily: SERIF, textTransform: 'uppercase', color: done ? th.phaseDone : lit ? th.phaseLit : th.phaseUnlit,
                 opacity: future ? 0.18 : done ? 0.55 : lit ? 0.4 + charFill * 0.6 : 0.15,
                 transform: `translateY(${lit ? -charFill * 2 : 1}px)`, letterSpacing: 0.3,
                 transition: 'opacity 0.12s, color 0.12s',
               }}>{c}</span>);
             })}
-            {(done || current) && <div style={{ position: 'absolute', bottom: -4, left: 0, width: `${fillPct * 100}%`, height: 1.5, background: done ? '#d1d5db' : '#111', borderRadius: 1, transition: 'width 0.1s ease-out' }} />}
+            {(done || current) && <div style={{ position: 'absolute', bottom: -4, left: 0, width: `${fillPct * 100}%`, height: 1.5, background: done ? th.phaseBar : th.phaseLit, borderRadius: 1, transition: 'width 0.1s ease-out' }} />}
           </div>
         );
       })}
@@ -104,12 +157,14 @@ const PhaseBar = memo(function PhaseBar({ labels, active, sub = 0 }) {
 
 // ═══ DIAGRAM COMPONENT — no box borders, just horizontal rules + bg ═══
 function Diagram({ children, color = '#374151' }) {
+  const th = useTheme();
+  const c = color === '#374151' ? th.gray1 : color === '#6b7280' ? th.gray2 : color;
   return (
     <pre style={{
-      fontFamily: MONO, fontSize: 'clamp(6.5px, 1.8vw, 14px)', lineHeight: 1.75, color,
+      fontFamily: MONO, fontSize: 'clamp(6.5px, 1.4vw, 16px)', lineHeight: 1.75, color: c,
       whiteSpace: 'pre', margin: '8px 0', padding: 'clamp(8px, 2vw, 20px) clamp(8px, 2vw, 24px)',
       overflowX: 'hidden', overflowY: 'hidden',
-      background: '#fafafa', borderRadius: 12,
+      background: th.diagramBg, borderRadius: 12,
       maxWidth: '100%',
     }}>{children}</pre>
   );
@@ -195,32 +250,34 @@ ${'─'.repeat(74)}`}
   );
   return (
     <Diagram color="#10b981">
-{`AIP-120: BigOrderedMap                       0 bytes custom code
-${'─'.repeat(74)}
+{`AIP-120: B+ TREE · WHAT CHANGED AND WHY IT MATTERS
+${'━'.repeat(74)}
 
-  // Aptos Framework stdlib B+ tree
-  BigOrderedMap<PriceAscTime, OrderData>     // asks: lowest first
-  BigOrderedMap<PriceDescTime, OrderData>    // bids: highest first
+THE SWITCH      ╢  Econia: AVL tree · data at every node · rebalances on insert
+                ║  AIP-120: B+ tree · data only in leaves · inner nodes = pure index
+                ║  leaf split = amortized O(1) · no rotation cascade · flat gas cost
 
-                  +-----------------------------+
-                  |  root: inner (degree = 64)  |
-                  +------+---------------+------+
-                         |               |
-            +------------+--+     +------+-------------+
-            | leaf: 10->ask |     | leaf: 52->bid       |
-            |   22->bid     |     |   60->ask  95->bid  |
-            |   35->ask     |     |   103->ask 118->bid |
-            | (degree = 32) |     | (degree = 32)       |
-            +---------------+     +---------------------+
+CAPACITY        ╢  Econia: 16,383 order cap · 14-bit node IDs · hard ceiling
+                ║  B+ tree: leaf nodes split dynamically when full · no ceiling
+                ║  1,000 MMs × 20 levels × 2 sides = 40,000 orders · no overflow
 
-  ✓ UNLIMITED capacity -- B+ tree grows dynamically, no eviction
-  ✓ Block-STM parallel: different leaves = no conflict
-  ✓ Framework-maintained: auto-optimized on every Aptos upgrade
-  ✓ reuse_slots + allocate_spare -> predictable gas
+PARALLELISM     ╢  Block-STM runs txs in parallel threads, replays on conflict
+                ║  Econia: every insert touches root + all ancestors → contention
+                ║  AIP-120: ask@50 and bid@100 live in separate leaf storage slots
+                ║  different slots = no conflict · two MMs can refresh simultaneously
 
-${'─'.repeat(74)}
-  Econia:  30,858B  (market + avl_queue)
-  AIP-120: 13,144B  (order_book + single + price_time)   -57%`}
+GAS CONTROL     ╢  reuse_slots: cancelled slots stay allocated · no realloc spike
+                ║  allocate_spare: pre-warm N slots before first expensive write
+                ║  batch_replace 20 orders: 677 gas = 34 gas/order amortized
+                ║  20 standalone cancel+place: ~1,560 gas · amortization saves 56%
+
+ZERO UPKEEP     ╢  0 custom tree code · entire B+ tree lives in Aptos stdlib
+                ║  no rotation logic to audit · bytecode: 30,858B → 13,144B (-57%)
+                ║  VM team ships B+ optimizations · Decibel absorbs them for free
+                ╚══════════════════════════════════════════════════════════════════
+
+  -57% bytecode while adding: bulk orders · TWAP execution · dead man's switch · pre-cancel
+  AVL rebalance: O(log n) unpredictable gas · B+ leaf split: amortized O(1) flat gas`}
     </Diagram>
   );
 });
@@ -512,7 +569,7 @@ ${'─'.repeat(74)}
 ${revealChart(CHARTS.aip141, s)}
 
 ${s > 0.8 ? '  ⚠ Oracle updates alone: $9.15M/year after AIP-141' : ''}
-${s > 0.9 ? '  -> MUST batch across markets or move to native code' : ''}`}
+${s > 0.9 ? '  Two paths: (A) batch all 15 market oracle updates into 1 tx  ·  (B) move oracle to native VM code (no gas charge)' : ''}`}
     </Diagram>
   );
 });
@@ -696,11 +753,225 @@ const T6 = [
 ];
 const K6 = ['ottersec','91','critical','12','permissionless','slippage','adl','direction','byte-for-byte','regression','resolved','insolvency','reverse','backstop','v11'];
 
+// ─── Section 08: Dropset ────────────────────────────────────────────────────
+
+const Viz7 = memo(function Viz7({ phase, sub }) {
+  const s = Math.min(1, sub * 1.5);
+  if (phase === 0) return (
+    <div>
+      <Diagram color="#374151">
+{`DROPSET — ECONIA'S FOUNDER RETURNS TO HIS ORIGINAL VISION: SPOT
+${'━'.repeat(74)}
+
+  BATCH REPLACE (1 transaction):          QUOTE INTENT (2 transactions):
+  ─────────────────────────────           ──────────────────────────────
+  cancel ALL resting orders               tx1: submit_intent
+      ↓                                       → writes ONLY to your own addr
+  post 10 bids + 10 asks                      → no order book write
+      ↓                                       → multiple makers: parallel ✓
+  DONE. One round trip.
+                                          tx2: execute_own_intent
+  Solana equivalent: BatchReplace             → atomic cancel-all + re-post
+  Aptos: batch_replace_v2()                   → 430 gas. Done.
+
+${'━'.repeat(74)}
+  Swap (taker): pull FA from wallet → sweep book → deliver output
+  1 transaction. No deposit tx. No withdraw tx. No crank.`}
+      </Diagram>
+    </div>
+  );
+  if (phase === 1) return (
+    <Diagram color="#374151">
+{`GAS — LIVE APTOS TESTNET (warm state, APT = $8.50, 100 octas/gas unit)
+${'━'.repeat(74)}
+  Operation                Gas units    USD cost     Notes
+  ──────────────────────────────────────────────────────────────────────
+  post_bid (warm book)        78 gas    $0.00066     cheapest place op
+  cancel_bid                  77 gas    $0.00065     cheapest cancel
+  submit_intent               58 gas    $0.00049     parallel-safe staging
+  swap sweep 1 level         187 gas    $0.00159     1 tx, no deposit/withdraw
+  swap sweep 10 levels       268 gas    $0.00228     +81 gas for 9 extra fills
+  batch_replace × 10 pairs   677 gas    $0.00576     full ladder in 1 tx
+
+${revealChart(CHARTS.dropsetGas, s)}
+
+${s > 0.85 ? '  ← 58 gas to stage · 268 gas to sweep 10 levels · 677 gas for full ladder refresh' : ''}`}
+    </Diagram>
+  );
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <Diagram color="#ef4444">
+{`AMM SWAP — what you actually pay
+${'─'.repeat(36)}
+  Input: 10 ETH
+
+  Pool price:   $3,000
+  Actual fill:  $2,920 avg
+  Slippage:     80 bps = $800
+  on a $30,000 trade
+
+  100 trades/day:
+  → $80,000/day in slippage
+  → $29M/year leakage
+
+  And you can be sandwiched.
+  Flash loan + mempool visibility
+  = your trade is the exit.`}
+        </Diagram>
+        <Diagram color="#10b981">
+{`CLOB LIMIT ORDER — what you get
+${'─'.repeat(36)}
+  Post: sell 10 ETH @ $3,000
+
+  Fill:     $3,000.00 exactly
+  Slippage: 0 bps = $0
+  on a $30,000 trade
+
+  100 fills/day:
+  → $0/day in slippage
+  → $0/year leakage
+
+  Cannot be sandwiched.
+  Price locked at post-time.
+  No mempool footprint to exploit.`}
+        </Diagram>
+      </div>
+      {s > 0.5 && (
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+          <Diagram color="#374151">
+{`CLOB vs AMM — the real comparison
+${'━'.repeat(74)}
+  Speed?       IDENTICAL — same chain, same block, same consensus
+  Gas?         Both sub-cent — not the differentiator
+  Price?       CLOB wins: 0 slippage vs 10–200 bps on AMMs  ← this is the moat
+  MEV?         CLOB wins: post-only = no sandwich surface
+  IL risk?     CLOB wins: no impermanent loss for makers`}
+          </Diagram>
+        </motion.div>
+      )}
+    </div>
+  );
+});
+
+const T7 = [
+  "Alex built Econia — one of only three fully atomic, crankless on-chain CLOBs ever built alongside Phoenix and Manifest on Solana. Dropset is his fourth. When Aptos Labs iterated on the data structure and Decibel launched on top of it, everything they added — the async queue, margin checks, funding rates, liquidation cascades, auto-deleveraging, TWAP execution — was the machinery required to run leverage trading. The AIP-120 BigOrderedMap framework handles the orderbook; the perpetuals engine sits on top. None of that complexity applies to spot. Spot was always atomic; Econia proved it. And every edge case from the previous section — the permissionless crank, the sandwich attack surface, the ADL regression — exists because of that perpetuals layer, not despite good engineering. Dropset is Alex returning to his original vision, stripped of it. Where Decibel added the async queue because perpetuals require it, Dropset keeps spot matching fully atomic. A taker swap pulls fungible assets from a wallet, sweeps the order book, and delivers the output — all in one transaction, no crank, no second step. For market makers, the batch replace instruction cancels the entire resting book and posts fresh bids and asks — up to ten on each side — in a single atomic operation. The two-phase QuoteIntent goes further: a staging transaction writes the new quotes only to the maker's own address, then an execution transaction does the full atomic cancel-and-replace. The staging step never touches the order book, so multiple market makers can stage their next refresh in parallel without any Block-STM conflict.",
+  "The gas numbers on live Aptos testnet tell the story clearly. Placing a resting order costs 78 gas — roughly $0.00066. Canceling costs 77 gas. A full ten-pair batch replace costs 677 gas, or $0.0058. Sweeping ten resting orders in an atomic swap costs 268 gas — $0.0023. The QuoteIntent staging transaction is the cheapest operation in the system at 58 gas, because it only writes to the maker's own address and never touches the shared order book. These numbers come from a key architectural decision: Dropset uses SmartTable rather than the standard Table for all order storage. The standard Table creates a new global storage item for every single order at approximately 4,500 gas per write — the obvious choice would have been 58 to 120 times more expensive on the hot path. SmartTable modifies existing storage buckets instead, costing around 77 gas per standalone operation. Batch replace amortizes the fixed transaction overhead across all twenty orders in one call, which is why the per-order cost drops to around 34 gas — less than half a standalone place. The figures came from real transactions submitted to Aptos testnet, measured directly from confirmed transaction responses. The marginal cost of sweeping nine extra levels — going from one fill to ten fills — is only 81 additional gas units.",
+  "The CLOB's advantage over an AMM is not speed. Aptos mainnet P50 confirmation runs 650 to 700 milliseconds — not the often-cited 150 milliseconds. A CLOB swap and an AMM swap both wait for the same validators, the same consensus, the same block. They are identical in latency. The real moat is price quality. Resting limit orders fill at exactly the posted price — zero slippage, by definition. An AMM swap on a thin pool carries 10 to 200 basis points of slippage. On a $30,000 trade at 80 basis points, that is $800 per trade. At 100 trades per day, the annual leakage is $29 million. Post-only limit orders cannot be sandwiched. An AMM swap has a visible mempool signature that front-runners exploit with flash loans. A CLOB resting order is priced at post-time, not fill-time, and there is no profitable sandwich vector. Market makers carry no impermanent loss — they post exact spreads, receive exact fills, and manage bounded known risk.",
+];
+const K7 = ['dropset','alex','econia','atomic','batch','replace','quotedintent','parallel','staging','smarttable','78','677','268','58','120','slippage','sandwich','impermanent','post-only','650','700'];
+
+// ─── Section 09: The Blueprint ──────────────────────────────────────────────
+
+const Viz8 = memo(function Viz8({ phase, sub }) {
+  const s = Math.min(1, sub * 1.5);
+  if (phase === 0) return (
+    <div>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <Diagram color="#10b981">
+{`DECIBEL PERPS  ✓ LIVE
+${'─'.repeat(34)}
+  ✓ BigOrderedMap (B+ tree)
+  ✓ Unlimited order capacity
+  ✓ Async queue + crank
+  ✓ Margin / leverage / perps
+  ✓ Liquidation cascades
+  ✓ Dead man's switch
+  ✓ Pre-cancellation
+  ✓ TWAP execution
+  ✓ $39.5M TVL, 6.1M tx/day
+  ✓ 15 markets, 40x leverage`}
+        </Diagram>
+        <Diagram color="#ef4444">
+{`DECIBEL SPOT   ✗ NOT YET
+${'─'.repeat(34)}
+  ✗ No spot market_order
+  ✗ No batch_replace instruction
+  ✗ No QuoteIntent staging
+  ✗ No post-only mechanics
+  ✗ No atomic single-tx fills
+  ✗ Async crank not needed
+     (but would be inherited)
+  ✗ No native maker refresh
+  ✗ Composability gap`}
+        </Diagram>
+      </div>
+      {s > 0.5 && (
+        <Diagram color="#374151">
+{`WHAT NONE OF THEM HAVE TOGETHER — YET
+${'━'.repeat(74)}
+  Econia    ✓ atomic matching   ✗ unlimited capacity   ✗ batch_replace
+  Decibel   ✓ unlimited depth   ✓ framework            ✗ atomic spot
+  Dropset   ✓ atomic spot       ✓ batch_replace        ✗ B+ tree depth
+
+  The ideal spot CLOB needs all three. Decibel is closest.`}
+        </Diagram>
+      )}
+    </div>
+  );
+  if (phase === 1) return (
+    <Diagram color="#374151">
+{`THE BEST OF BOTH WORLDS
+${'━'.repeat(74)}
+
+${revealChart(CHARTS.spotSynthesis, s)}
+
+${s > 0.9 ? '  Decibel has the structure. Dropset has the mechanics. Three instructions close the gap.' : ''}`}
+    </Diagram>
+  );
+  if (phase === 2) return (
+    <Diagram color="#374151">
+{`THREE ADDITIONS TO DECIBEL'S AIP-120 FRAMEWORK
+${'━'.repeat(74)}
+
+  STEP 1 — spot_market_order instruction
+    Pull FA from taker's primary store
+    Walk BigOrderedMap ask/bid side atomically
+    Fill + settle each level in same transaction
+    Return output to same session
+    NO CRANK REQUIRED for spot
+
+  STEP 2 — native batch_replace instruction
+    Accept: bid_prices[], bid_sizes[], ask_prices[], ask_sizes[]
+    Cancel ALL existing resting orders for caller (atomic)
+    Post new set in same transaction
+    1 round trip = full ladder refresh
+
+  STEP 3 — QuoteIntent staging layer
+    submit_intent: writes only to maker's own address
+                   zero BigOrderedMap writes
+                   Block-STM transparent → makers stage in parallel
+    execute_own_intent: full atomic cancel-and-replace
+                        single transaction, single round trip
+
+${'━'.repeat(74)}
+  Decibel already has: data structure  ✓  security primitives  ✓  framework  ✓
+  The spot orderbook is three instructions away.`}
+    </Diagram>
+  );
+  return (
+    <Diagram color="#374151">
+{`THE COMPLETE PICTURE
+${'━'.repeat(74)}
+
+${revealChart(CHARTS.fullPicture, s)}`}
+    </Diagram>
+  );
+});
+
+const T8 = [
+  "Decibel runs the most sophisticated perpetuals engine ever built on Aptos. Spot is a natural extension — structurally simpler in every way: no margin checks, no funding rates, no liquidation cascades, no auto-deleveraging. The async queue was introduced because perpetuals require it, not because matching requires it. A spot taker order is fully atomic: fungible assets in, fungible assets out, one transaction, no crank, no second step. This is what Econia already proved. Eliminating the crank also has a specific security consequence: the permissionless crank documented as a critical vulnerability in the previous section — the mechanism that lets any external party control matching timing and run predictable sandwich attacks on vault orders — does not exist in an atomic spot design. Spot fills settle immediately or they do not settle at all. There is no window to exploit. A spot orderbook built on AIP-120 matches atomically: no MEV from delayed settlement, full composability — any contract can call in and receive final settlement in the same transaction.",
+  "The ideal spot orderbook already exists in two pieces. From Dropset: atomic single-transaction fills with no crank, batch replace as a native protocol primitive, two-phase QuoteIntent for parallel market maker staging, post-only order mechanics enforced at the protocol level, and gas discipline on the hot path — sub-100 gas for place and cancel. From Decibel's AIP-120 framework: the BigOrderedMap B+ tree with unlimited order capacity and no eviction, Block-STM leaf-level parallelism across different price levels, the framework-maintained data structure that improves with every Aptos upgrade automatically, the dead man's switch for market maker liveness, and the pre-cancellation tracker that eliminates the 500-millisecond cancel race. Neither design alone is complete. Together they cover every requirement.",
+  "Three concrete additions to Decibel's existing AIP-120 framework deliver a complete spot orderbook. A spot market order instruction pulls fungible assets from the taker's primary store, walks the BigOrderedMap atomically, fills and settles each level in the same transaction — no crank required. A native batch replace instruction accepts vectors of bid prices, bid sizes, ask prices, and ask sizes, atomically cancels all resting orders for the caller, and posts the new set in the same transaction — one round trip for a full ladder refresh. A QuoteIntent staging layer lets market makers submit a staging transaction that writes only to their own address with zero BigOrderedMap writes, making it Block-STM transparent and allowing multiple makers to stage simultaneously, followed by an atomic execute transaction that does the full cancel-and-replace. Pre-cancellation, the dead man's switch, and Block-STM leaf parallelism are already in Decibel's framework — nothing additional needs to be built. The spot orderbook is three instructions away. The team that runs both perpetuals and atomic spot on the same AIP-120 infrastructure owns the complete on-chain CLOB stack on Aptos. No competitor can match that depth.",
+  "Every discovery in this deck traces back to one insight: the matching engine and the application logic on top of it are separable. Econia proved atomic matching was possible on Aptos. AIP-120 made it a framework primitive. Decibel proved you could run a full perpetuals exchange on that primitive. Dropset proved you could run atomic spot with batch primitives at sub-100 gas. None of them have all three together. The team that adds spot_market_order, batch_replace, and QuoteIntent to Decibel's existing infrastructure runs the most complete on-chain CLOB stack ever deployed on any chain. Unlimited BigOrderedMap depth. Atomic fills. Parallel market maker staging. No crank. No MEV surface. Four audits of security coverage. Framework-maintained forever. No competitor combines all of this in one protocol.",
+];
+const K8 = ['spot','atomic','crank','sandwich','batch','replace','quotedintent','staging','parallel','three','instructions','bigorderedmap','block-stm','smarttable','framework','mev','depth'];
+
 // ═══ GENERIC SECTION ═══
 function S({ num, tag, title, phases, texts, keywords, Viz, heights = '600vh', phaseCount }) {
   const pc = phaseCount || phases.length;
   return (
-    <ScrollSection height={heights}>
+    <ScrollSection height={heights} phaseCount={pc}>
       {(p) => {
         const phase = Math.min(pc - 1, Math.floor(p * pc));
         const rawSub = (p * pc) % 1;
@@ -709,7 +980,7 @@ function S({ num, tag, title, phases, texts, keywords, Viz, heights = '600vh', p
         const revealed = Math.floor(Math.min(1, sub * 1.4) * (texts[phase] || '').split(/\s+/).length);
         const currentTitle = Array.isArray(title) ? (title[phase] || title[0]) : title;
         return (
-          <div style={{ maxWidth: 1060, margin: '0 auto', width: '100%' }}>
+          <div style={{ maxWidth: 1400, margin: '0 auto', width: '100%' }}>
             <SectionHead num={num} label={tag} title={currentTitle} />
             <div style={{ padding: '0 clamp(8px, 3vw, 20px)' }}><Viz phase={phase} sub={qSub} /></div>
             <PhaseBar labels={phases} active={phase} sub={qSub} />
@@ -723,27 +994,50 @@ function S({ num, tag, title, phases, texts, keywords, Viz, heights = '600vh', p
 
 // ═══ APP ═══
 export default function App() {
+  const [dark, setDark] = useState(() => {
+    try { return localStorage.getItem('theme') === 'dark'; } catch { return false; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch {}
+  }, [dark]);
+  const th = dark ? THEMES.dark : THEMES.light;
   return (
-    <div style={{ background: '#fff', color: '#111', fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", WebkitOverflowScrolling: 'touch' }}>
+    <ThemeContext.Provider value={th}>
+    <div style={{ background: th.bg, color: th.text, fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", WebkitOverflowScrolling: 'touch', transition: 'background 0.3s, color 0.3s' }}>
       <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,800;1,400&display=swap" rel="stylesheet" />
-      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '60px 24px 40px', maxWidth: 1060, margin: '0 auto' }}>
+      {/* Theme toggle */}
+      <button
+        onClick={() => setDark(d => !d)}
+        aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+        style={{
+          position: 'fixed', top: 16, right: 16, zIndex: 9999,
+          width: 36, height: 36, borderRadius: '50%', border: 'none', cursor: 'pointer',
+          background: dark ? '#222' : '#f0f0f0',
+          color: dark ? '#f59e0b' : '#374151',
+          fontSize: 18, lineHeight: 1,
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          boxShadow: dark ? '0 0 12px rgba(245,158,11,0.15)' : '0 1px 4px rgba(0,0,0,0.1)',
+          transition: 'background 0.3s, color 0.3s, box-shadow 0.3s',
+        }}
+      >{dark ? '\u2600' : '\u263E'}</button>
+      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '60px 24px 40px', maxWidth: 1400, margin: '0 auto' }}>
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginBottom: 20 }}>
           <span style={{ background: 'linear-gradient(135deg, #ff6b35, #f59e0b)', color: '#fff', padding: '4px 12px', borderRadius: 4, fontSize: 10, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.15em' }}>Research</span>
-          <span style={{ fontSize: 11, color: '#9ca3af', fontWeight: 500 }}>Econia → AIP-120 → Decibel</span>
+          <span style={{ fontSize: 11, color: th.textDim, fontWeight: 500 }}>Econia → AIP-120 → Decibel → Spot</span>
         </div>
         <h1 style={{ fontFamily: SERIF, fontSize: 'clamp(32px, 8.5vw, 52px)', fontWeight: 600, lineHeight: 1.1, letterSpacing: '-0.03em', marginBottom: 20 }}>
           From Econia's AVL queue{' '}
           <span style={{ background: 'linear-gradient(135deg, #ff6b35, #f59e0b, #dc2626)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>to a framework-level trading engine</span>
         </h1>
-        <p style={{ fontSize: 16, color: '#6b7280', lineHeight: 1.85, fontFamily: SERIF }}>
-          How one of three crankless on-chain CLOBs ever built became a framework primitive — the secret sauce behind Econia, why it hit its limits, and how AIP-120 solved them.
+        <p style={{ fontSize: 16, color: th.textMuted, lineHeight: 1.85, fontFamily: SERIF }}>
+          How one of three crankless on-chain CLOBs ever built became a framework primitive — the secret sauce behind Econia, why it hit its limits, how AIP-120 solved them, and what Decibel's spot orderbook should look like.
         </p>
         <div style={{ marginTop: 32, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-          {['Econia\'s AVL Queue', 'Decibel Spotlight', 'Matching Engine', 'Code Evolution', 'New Primitives', 'Gas Economics', 'Security'].map((s, i) => (
-            <span key={i} style={{ fontSize: 10, padding: '3px 8px', borderRadius: 3, background: '#f8f8f8', color: '#666', fontWeight: 500 }}>{String(i+1).padStart(2,'0')} {s}</span>
+          {['Econia\'s AVL Queue', 'Decibel Spotlight', 'Matching Engine', 'Code Evolution', 'New Primitives', 'Gas Economics', 'Security', 'Dropset Blueprint', 'The Spot Design'].map((s, i) => (
+            <span key={i} style={{ fontSize: 10, padding: '3px 8px', borderRadius: 3, background: i >= 7 ? th.tagNewBg : th.tagBg, color: i >= 7 ? th.tagNewText : th.tagText, fontWeight: i >= 7 ? 700 : 500 }}>{String(i+1).padStart(2,'0')} {s}</span>
           ))}
         </div>
-        <div style={{ marginTop: 32, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, color: '#d1d5db' }}>
+        <div style={{ marginTop: 32, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, color: th.scrollArrow }}>
           <span style={{ fontSize: 24, animation: 'bounce 2s ease infinite' }}>↓</span>
           <span style={{ fontSize: 11, letterSpacing: '0.15em', textTransform: 'uppercase' }}>Scroll to begin</span>
         </div>
@@ -767,16 +1061,22 @@ export default function App() {
       <S num="05" tag="New Primitives" title={['Bulk orders: atomic two-sided quotes','TWAP: time-weighted execution built into the engine','Dead man\'s switch: enforcing market maker liveness','Pre-cancellation: winning the 500ms race']} phases={['Bulk Orders','TWAP','Dead Man Switch','Pre-Cancel']} texts={T4} keywords={K4} Viz={Viz4} heights="800vh" phaseCount={4} />
       <S num="06" tag="Gas Economics" title={['Decibel burns 45.2% of all Aptos gas','Where the 6.1 million daily transactions go','AIP-141: what happens when gas costs 10x more']} phases={['Network Share','Gas Breakdown','AIP-141 Impact']} texts={T5} keywords={K5} Viz={Viz5} heights="500vh" />
       <S num="07" tag="Security Research" title={['OtterSec: 91 findings across 4 audits','Our independent research: 12 new findings','The ADL regression: marked resolved, still broken']} phases={['OtterSec','Our Research','ADL Regression']} texts={T6} keywords={K6} Viz={Viz6} heights="500vh" />
-      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '40px 24px', maxWidth: 1060, margin: '0 auto', textAlign: 'center' }}>
-        <h2 style={{ fontFamily: SERIF, fontSize: 'clamp(24px, 6vw, 36px)', fontWeight: 600, marginBottom: 16, lineHeight: 1.2 }}>
+      <S num="08" tag="Dropset Blueprint" title={['Dropset: atomic swaps built for market makers','Gas that makes you rethink what\'s possible','What a CLOB actually wins on']} phases={['The Design','The Numbers','The Advantage']} texts={T7} keywords={K7} Viz={Viz7} heights="500vh" />
+      <S num="09" tag="The Spot Design" title={['Decibel still has no spot orderbook','The best of both worlds already exists','How to combine Decibel and Dropset','Everything in one view']} phases={['The Gap','The Synthesis','Three Steps','The Map']} texts={T8} keywords={K8} Viz={Viz8} heights="700vh" />
+      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '40px 24px', maxWidth: 1400, margin: '0 auto', textAlign: 'center' }}>
+        <h2 style={{ fontFamily: SERIF, fontSize: 'clamp(24px, 6vw, 36px)', fontWeight: 600, marginBottom: 16, lineHeight: 1.2, color: th.text }}>
           Econia proved the concept.{' '}
           <span style={{ background: 'linear-gradient(135deg, #ff6b35, #f59e0b)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>AIP-120 made it infrastructure.</span>
         </h2>
-        <p style={{ fontSize: 14, color: '#6b7280', lineHeight: 1.9, fontFamily: SERIF }}>
+        <p style={{ fontSize: 14, color: th.textMuted, lineHeight: 1.9, fontFamily: SERIF }}>
           A custom AVL queue became a framework B+ tree. Atomic matching became async with 9 callbacks. 16,383 orders became unlimited. 8 modules became 78. And the orderbook is now part of Aptos itself.
+        </p>
+        <p style={{ fontSize: 14, color: '#d97706', lineHeight: 1.9, fontFamily: SERIF, marginTop: 16, fontWeight: 600 }}>
+          Dropset proved batch replace and QuoteIntent staging at 58 gas. The spot orderbook is three instructions away.
         </p>
       </div>
       <div style={{ height: 100 }} />
     </div>
+    </ThemeContext.Provider>
   );
 }
