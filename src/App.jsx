@@ -164,7 +164,7 @@ function Diagram({ children, color = '#374151' }) {
       fontFamily: MONO, fontSize: 'clamp(6.5px, 1.4vw, 16px)', lineHeight: 1.75, color: c,
       whiteSpace: 'pre', margin: '8px 0', padding: 'clamp(8px, 2vw, 20px) clamp(8px, 2vw, 24px)',
       overflowX: 'hidden', overflowY: 'hidden',
-      background: th.diagramBg, borderRadius: 12,
+      background: th.diagramBg,
       maxWidth: '100%',
     }}>{children}</pre>
   );
@@ -1012,22 +1012,6 @@ export default function App() {
     <ThemeContext.Provider value={th}>
     <div style={{ background: th.bg, color: th.text, fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", WebkitOverflowScrolling: 'touch', transition: 'background 0.3s, color 0.3s' }}>
       <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,800;1,400&display=swap" rel="stylesheet" />
-      {/* Theme toggle */}
-      <button
-        onClick={() => setDark(d => !d)}
-        aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
-        style={{
-          position: 'fixed', top: 16, right: 16, zIndex: 9999,
-          width: 36, height: 36, borderRadius: '50%', cursor: 'pointer',
-          border: `1px solid ${dark ? '#333333' : '#e5e7eb'}`,
-          background: dark ? '#222222' : '#f9f9f9',
-          color: dark ? '#f0f0f0' : '#1a1a1a',
-          fontSize: 18, lineHeight: 1,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          boxShadow: dark ? 'inset 0 1px 0 0 rgba(255,255,255,0.02), 0 0 0 rgba(0,0,0,0.25)' : '0 1px 4px rgba(0,0,0,0.06)',
-          transition: 'background 0.3s, color 0.3s, border-color 0.3s',
-        }}
-      >{dark ? '\u2600' : '\u263E'}</button>
       <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '60px 24px 40px', maxWidth: 1400, margin: '0 auto' }}>
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginBottom: 20 }}>
           <span style={{ background: 'linear-gradient(135deg, #ff6b35, #f59e0b)', color: '#fff', padding: '4px 12px', borderRadius: 4, fontSize: 10, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.15em' }}>Research</span>
