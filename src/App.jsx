@@ -995,10 +995,17 @@ function S({ num, tag, title, phases, texts, keywords, Viz, heights = '600vh', p
 // ═══ APP ═══
 export default function App() {
   const [dark, setDark] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    const urlTheme = params.get('theme');
+    if (urlTheme === 'dark') return true;
+    if (urlTheme === 'light') return false;
     try { return localStorage.getItem('theme') === 'dark'; } catch { return false; }
   });
   useEffect(() => {
     try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch {}
+    const url = new URL(window.location.href);
+    url.searchParams.set('theme', dark ? 'dark' : 'light');
+    window.history.replaceState(null, '', url.toString());
   }, [dark]);
   const th = dark ? THEMES.dark : THEMES.light;
   return (
